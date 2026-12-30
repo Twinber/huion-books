@@ -3,6 +3,7 @@ from pathlib import Path
 from huion_books.cli import build_parser
 from huion_books.desktop import (
     build_browser_command,
+    chromium_app_wm_class,
     desktop_entry_path,
     icon_dest_path,
     install_desktop,
@@ -13,10 +14,14 @@ from huion_books.desktop import (
 )
 
 
+def test_chromium_app_wm_class():
+    assert chromium_app_wm_class("127.0.0.1", 8765) == "chrome-127.0.0.1__huion-books-Default"
+
+
 def test_render_desktop_entry_service_and_on_demand():
     svc = render_desktop_entry("/usr/local/bin/huion-books", mode="service", host="127.0.0.1", port=8765)
     assert "Exec=/usr/local/bin/huion-books launch --host 127.0.0.1 --port 8765" in svc
-    assert "StartupWMClass=huion-books" in svc
+    assert "StartupWMClass=chrome-127.0.0.1__huion-books-Default" in svc
     assert "Terminal=false" in svc
     assert "Actions=OpenBrowser;RestartService;" in svc
     assert "[Desktop Action OpenBrowser]" in svc
@@ -79,7 +84,11 @@ def test_install_switch_and_uninstall_desktop(tmp_path: Path):
     assert desktop_entry_path(data_home).is_file()
     assert icon_dest_path(data_home).is_file()
     assert systemd_unit_path(config_home).is_file()
-    assert "RestartService" in desktop_entry_path(data_home).read_text(encoding="utf-8")
+    entry_text = desktop_entry_path(data_home).read_text(encoding="utf-8")
+    assert "RestartService" in entry_text
+    assert f"Icon={icon_dest_path(data_home)}" in entry_text
+    assert "StartupWMClass=chrome-127.0.0.1__huion-books-Default" in entry_text
+    assert not (data_home / "icons" / "hicolor" / "icon-theme.cache").exists()
 
     # Switch to on-demand removes stale systemd unit
     res_od = install_desktop(

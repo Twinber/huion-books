@@ -428,6 +428,8 @@ def create_app(initial_settings: Settings | None = None, config_path: Path | Non
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/")
+    @app.get("/huion-books")
+    @app.get("/huion-books/")
     def index():
         index_file = STATIC_DIR / "index.html"
         if not index_file.is_file():

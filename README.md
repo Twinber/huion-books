@@ -2,7 +2,7 @@
 
 Estudio web local para la **HUION Note X10** en Linux: sincronización BLE sin nube, render con **grosor por presión** (SVG, PNG con Pillow y PDF multipágina sin ImageMagick), **bandeja de entrada visual** para clasificar páginas en **cuadernos (*books*)**, exportación directa a **Obsidian**, transcripción **OCR pluggable** (Gemini API / Ollama) y copia de seguridad a **Google Drive vía `rclone`**.
 
-Versión actual: **`0.1.6`**.
+Versión actual: **`0.1.7`**.
 
 ## Requisitos
 

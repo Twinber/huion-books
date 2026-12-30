@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7 — 2026-12-30
+
+- Corregido el icono en el Dock de Ubuntu/GNOME bajo Wayland: `huion-books launch` abre `/huion-books` y el `.desktop` usa el `StartupWMClass` real que emite Chrome/Chromium en Wayland (`chrome-127.0.0.1__huion-books-Default`), más ruta absoluta en `Icon=`.
+- Añadidas las rutas `/huion-books` y `/huion-books/` en FastAPI para servir la misma SPA sin colisionar con otras apps en `127.0.0.1`.
+- `install-desktop` solo ejecuta `gtk-update-icon-cache` cuando existe `index.theme` en `~/.local/share/icons/hicolor/`, evitando generar una caché vacía inválida.
+
 ## 0.1.6 — 2026-12-30
 
 - Integración nativa como app de escritorio en Ubuntu/GNOME (`src/huion_books/desktop.py`, `src/huion_books/__main__.py`, icono SVG propio `static/icon.svg` y script `scripts/install-ubuntu.sh`).

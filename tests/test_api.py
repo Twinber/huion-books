@@ -178,3 +178,11 @@ def test_gemini_models_endpoint(tmp_path: Path, monkeypatch):
     assert res.status_code == 200
     assert res.json()["ok"] is True
     assert res.json()["models"][0]["name"] == "gemini-3.8-flash"
+
+
+def test_huion_books_spa_route(tmp_path: Path):
+    client = _make_client(tmp_path)
+    for path in ("/", "/huion-books", "/huion-books/"):
+        res = client.get(path)
+        assert res.status_code == 200
+        assert "Huion Books" in res.text

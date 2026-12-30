@@ -15,6 +15,7 @@ from typing import Literal
 import httpx
 
 APP_ID = "huion-books"
+APP_PATH = "/huion-books"
 SERVICE_NAME = "huion-books.service"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -100,14 +101,31 @@ def render_systemd_unit(
     )
 
 
+def chromium_app_wm_class(
+    host: str = DEFAULT_HOST,
+    port: int = DEFAULT_PORT,
+    path: str = APP_PATH,
+) -> str:
+    """Return the Wayland app_id / WM_CLASS Chromium emits for `--app=http://host:port/path`."""
+    _ = port
+    normalized_path = path if path.startswith("/") else f"/{path}"
+    safe_path = normalized_path.replace("/", "_")
+    return f"chrome-{host}_{safe_path}-Default"
+
+
 def render_desktop_entry(
     exec_cmd: str,
     mode: Literal["service", "on-demand"] = "service",
     host: str = DEFAULT_HOST,
     port: int = DEFAULT_PORT,
+    *,
+    icon: str | None = None,
+    wm_class: str | None = None,
 ) -> str:
     on_demand_flag = " --on-demand" if mode == "on-demand" else ""
     actions = "OpenBrowser;RestartService;" if mode == "service" else "OpenBrowser;"
+    icon_value = icon or APP_ID
+    wm_class_value = wm_class or chromium_app_wm_class(host, port)
     lines = [
         "[Desktop Entry]",
         "Version=1.0",
@@ -116,12 +134,12 @@ def render_desktop_entry(
         "GenericName=Cuadernos HUION Note X10",
         "Comment=Cuadernos offline para HUION Note X10",
         f"Exec={exec_cmd} launch{on_demand_flag} --host {host} --port {port}",
-        f"Icon={APP_ID}",
+        f"Icon={icon_value}",
         "Terminal=false",
         "Categories=Office;Graphics;Utility;",
         "Keywords=Huion;Note;X10;Obsidian;Cuadernos;BLE;",
         "StartupNotify=true",
-        f"StartupWMClass={APP_ID}",
+        f"StartupWMClass={wm_class_value}",
         f"Actions={actions}",
         "",
         "[Desktop Action OpenBrowser]",
@@ -274,7 +292,7 @@ def launch_app(
     app_mode: bool = True,
     wait_timeout: float = 12.0,
 ) -> int:
-    url = f"http://{host}:{port}"
+    url = f"http://{host}:{port}{APP_PATH}"
     profile_dir = browser_profile_dir()
     log_path = server_log_path()
 
@@ -349,7 +367,7 @@ def _refresh_desktop_caches(xdg_data_home: Path | None = None) -> None:
             stderr=subprocess.DEVNULL,
             check=False,
         )
-    if shutil.which("gtk-update-icon-cache") and icons_dir.is_dir():
+    if shutil.which("gtk-update-icon-cache") and (icons_dir / "index.theme").is_file():
         subprocess.run(
             ["gtk-update-icon-cache", "-f", "-t", str(icons_dir)],
             stdout=subprocess.DEVNULL,
@@ -380,7 +398,14 @@ def install_desktop(
     desktop_path = desktop_entry_path(xdg_data_home)
     desktop_path.parent.mkdir(parents=True, exist_ok=True)
     desktop_path.write_text(
-        render_desktop_entry(cmd, mode=mode, host=host, port=port),
+        render_desktop_entry(
+            cmd,
+            mode=mode,
+            host=host,
+            port=port,
+            icon=str(icon_path),
+            wm_class=chromium_app_wm_class(host, port),
+        ),
         encoding="utf-8",
     )
     os.chmod(desktop_path, 0o644)
