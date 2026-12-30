@@ -345,6 +345,50 @@ function toggleOcrFields(provider) {
   $('#ocr-ollama-fields').classList.toggle('hidden', provider !== 'ollama');
 }
 
+async function loadOllamaModels(selectedModel = null) {
+  const select = $('#set-ollama-model');
+  const hint = $('#ollama-models-hint');
+  if (!select || !hint) return;
+  const current = selectedModel !== null ? selectedModel : select.value;
+  const url = ($('#set-ollama-url').value || '').trim();
+  hint.textContent = 'Consultando modelos en Ollama...';
+  try {
+    const qs = url ? `?url=${encodeURIComponent(url)}` : '';
+    const data = await api(`/api/ocr/ollama-models${qs}`);
+    select.innerHTML = '';
+    if (!data.ok) {
+      if (current) {
+        select.innerHTML = `<option value="${escapeHtml(current)}">${escapeHtml(current)} (sin verificar)</option>`;
+      }
+      hint.textContent = `No se pudo consultar Ollama: ${data.error || 'error'}`;
+      return;
+    }
+    const names = data.models.map((m) => m.name);
+    for (const m of data.models) {
+      const opt = document.createElement('option');
+      opt.value = m.name;
+      opt.textContent = m.size_gb ? `${m.name} (${m.size_gb} GB)` : m.name;
+      select.appendChild(opt);
+    }
+    if (current && !names.includes(current)) {
+      const missing = document.createElement('option');
+      missing.value = current;
+      missing.textContent = `${current} (no instalado)`;
+      select.prepend(missing);
+    }
+    if (current) {
+      select.value = current;
+    } else if (names.length) {
+      select.value = names[0];
+    }
+    hint.textContent = names.length
+      ? `${names.length} modelo(s) detectado(s) en ${data.url}`
+      : `Ollama responde en ${data.url}, pero no hay modelos instalados.`;
+  } catch (err) {
+    hint.textContent = `Error al consultar Ollama: ${err.message}`;
+  }
+}
+
 async function loadDoctor() {
   const data = await api('/api/doctor');
   $('#doctor-list').innerHTML = data.checks.map((c) => `
@@ -367,11 +411,11 @@ async function openSettingsModal() {
   $('#set-gemini-key').placeholder = s.has_gemini_key ? 'Guardada (dejar vacío para conservar)' : 'Pega tu GEMINI_API_KEY';
   $('#set-gemini-model').value = s.gemini_model;
   $('#set-ollama-url').value = s.ollama_url;
-  $('#set-ollama-model').value = s.ollama_model;
   $('#set-rclone-remote').value = s.rclone_remote;
   $('#set-rclone-auto').checked = Boolean(s.rclone_auto_sync);
   toggleOcrFields(s.ocr_provider);
   openModal('modal-settings');
+  loadOllamaModels(s.ollama_model);
   loadDoctor();
 }
 
@@ -385,7 +429,11 @@ $('#nav-inbox').onclick = () => {
 $('#btn-new-book').onclick = () => openBookModal();
 $('#btn-settings').onclick = () => openSettingsModal();
 $('#btn-refresh-doctor').onclick = () => loadDoctor();
-$('#set-ocr-provider').onchange = (e) => toggleOcrFields(e.target.value);
+$('#set-ocr-provider').onchange = (e) => {
+  toggleOcrFields(e.target.value);
+  if (e.target.value === 'ollama') loadOllamaModels();
+};
+$('#btn-refresh-ollama').onclick = () => loadOllamaModels();
 
 $('#btn-toggle-format').onclick = () => {
   state.previewFormat = state.previewFormat === 'svg' ? 'png' : 'svg';

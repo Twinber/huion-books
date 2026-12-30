@@ -19,6 +19,48 @@ class OcrError(Exception):
     """Raised when OCR is disabled, misconfigured, or fails upstream."""
 
 
+async def list_ollama_models(ollama_url: str, timeout: float = 3.0) -> dict:
+    """Query Ollama `/api/tags` and return available local/remote models."""
+    base = ollama_url.rstrip("/")
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.get(f"{base}/api/tags")
+        if resp.status_code >= 400:
+            return {
+                "ok": False,
+                "url": base,
+                "models": [],
+                "error": f"Ollama devolvió HTTP {resp.status_code}",
+            }
+        data = resp.json()
+    except Exception as exc:
+        return {
+            "ok": False,
+            "url": base,
+            "models": [],
+            "error": str(exc),
+        }
+
+    models: list[dict] = []
+    for item in data.get("models") or []:
+        name = item.get("name") or item.get("model") or ""
+        if not name:
+            continue
+        size_bytes = int(item.get("size") or 0)
+        details = item.get("details") or {}
+        models.append(
+            {
+                "name": name,
+                "size_bytes": size_bytes,
+                "size_gb": round(size_bytes / (1024 ** 3), 2) if size_bytes else 0.0,
+                "family": details.get("family") or "",
+                "parameter_size": details.get("parameter_size") or "",
+            }
+        )
+    models.sort(key=lambda m: m["name"])
+    return {"ok": True, "url": base, "models": models, "error": None}
+
+
 async def transcribe_image(png_path: Path, settings: Settings) -> tuple[str, str]:
     """Return `(markdown_text, provider_label)`."""
     if not png_path.is_file():
@@ -60,11 +102,12 @@ async def transcribe_image(png_path: Path, settings: Settings) -> tuple[str, str
 
     if provider == "ollama":
         base = settings.ollama_url.rstrip("/")
-        model = settings.ollama_model.strip() or "qwen2.5vl:7b"
+        model = settings.ollama_model.strip() or "qwen3-vl:4b"
         url = f"{base}/api/chat"
         payload = {
             "model": model,
             "stream": False,
+            "think": False,
             "messages": [
                 {
                     "role": "user",
@@ -73,8 +116,12 @@ async def transcribe_image(png_path: Path, settings: Settings) -> tuple[str, str
                 }
             ],
         }
-        async with httpx.AsyncClient(timeout=120.0) as client:
+        async with httpx.AsyncClient(timeout=300.0) as client:
             resp = await client.post(url, json=payload)
+            if resp.status_code == 400 and "think" in resp.text.lower():
+                fallback_payload = dict(payload)
+                fallback_payload.pop("think", None)
+                resp = await client.post(url, json=fallback_payload)
         if resp.status_code >= 400:
             raise OcrError(f"Ollama devolvió HTTP {resp.status_code}: {resp.text[:300]}")
         data = resp.json()

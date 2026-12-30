@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import shutil
 import subprocess
+import urllib.request
 from pathlib import Path
 
 from huion_books.config import Settings
@@ -46,19 +48,34 @@ def run_doctor(settings: Settings) -> dict:
     dbus_ok = importlib.util.find_spec("dbus_fast") is not None
     obsidian_parent = settings.obsidian_path().parent
     drive = rclone_status(settings)
-    ocr_detail = {
-        "none": "Desactivado (puedes elegir Gemini API u Ollama en Ajustes).",
-        "gemini": (
+    if settings.ocr_provider == "ollama":
+        base = settings.ollama_url.rstrip("/")
+        installed: list[str] | None = None
+        try:
+            with urllib.request.urlopen(f"{base}/api/tags", timeout=2) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                installed = [m.get("name", "") for m in (data.get("models") or []) if m.get("name")]
+        except Exception as exc:
+            ocr_detail = f"Ollama no responde en {base}: {exc}"
+            ocr_ok = False
+        else:
+            if settings.ollama_model in installed:
+                ocr_detail = f"Ollama ({settings.ollama_model}) listo en {base} ({len(installed)} modelo(s))."
+                ocr_ok = True
+            else:
+                avail = ", ".join(installed) if installed else "ninguno"
+                ocr_detail = f"'{settings.ollama_model}' no está instalado en {base} (disponibles: {avail})."
+                ocr_ok = False
+    elif settings.ocr_provider == "gemini":
+        ocr_ok = bool(settings.effective_gemini_key())
+        ocr_detail = (
             f"Gemini ({settings.gemini_model}) listo."
-            if settings.effective_gemini_key()
+            if ocr_ok
             else "Gemini seleccionado pero falta GEMINI_API_KEY."
-        ),
-        "ollama": f"Ollama ({settings.ollama_model} en {settings.ollama_url}).",
-    }[settings.ocr_provider]
-    ocr_ok = (
-        settings.ocr_provider != "gemini"
-        or bool(settings.effective_gemini_key())
-    )
+        )
+    else:
+        ocr_detail = "Desactivado (puedes elegir Gemini API u Ollama en Ajustes)."
+        ocr_ok = True
 
     checks = [
         _check_bluetooth_service(),

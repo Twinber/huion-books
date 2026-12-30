@@ -24,7 +24,7 @@ from huion_books.config import (
 )
 from huion_books.doctor import run_doctor
 from huion_books.drive_sync import rclone_status, sync_to_drive
-from huion_books.ocr import OcrError, transcribe_image
+from huion_books.ocr import OcrError, list_ollama_models, transcribe_image
 from huion_books.store import BookStore
 
 log = logging.getLogger("huion_books.server")
@@ -103,6 +103,11 @@ def create_app(initial_settings: Settings | None = None, config_path: Path | Non
     @app.get("/api/tablet/status")
     async def tablet_status() -> dict:
         return await get_tablet_status(get_settings().tablet_mac)
+
+    @app.get("/api/ocr/ollama-models")
+    async def ollama_models(url: str | None = None) -> dict:
+        target_url = (url or "").strip() or get_settings().ollama_url
+        return await list_ollama_models(target_url)
 
     @app.get("/api/settings")
     def read_settings() -> dict:

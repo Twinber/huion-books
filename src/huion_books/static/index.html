@@ -195,11 +195,15 @@
           </div>
           <div id="ocr-ollama-fields" class="form-sub hidden">
             <label>URL de Ollama
-              <input id="set-ollama-url" type="text" placeholder="http://localhost:11434">
+              <div class="action-row">
+                <input id="set-ollama-url" type="text" placeholder="http://localhost:11434" style="flex:1">
+                <button type="button" id="btn-refresh-ollama" class="btn btn-ghost btn-sm">Detectar modelos</button>
+              </div>
             </label>
-            <label>Modelo de visión
-              <input id="set-ollama-model" type="text" placeholder="qwen2.5vl:7b">
+            <label>Modelo de visión disponible
+              <select id="set-ollama-model"></select>
             </label>
+            <div id="ollama-models-hint" class="meta-line"></div>
           </div>
 
           <hr>

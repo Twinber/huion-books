@@ -137,3 +137,23 @@ def test_tablet_status_endpoint_and_pill_in_ui(tmp_path: Path, monkeypatch):
     res2 = client.get("/api/tablet/status")
     assert res2.status_code == 200
     assert res2.json()["connected"] is False
+
+
+def test_ollama_models_endpoint(tmp_path: Path, monkeypatch):
+    import huion_books.server as server_mod
+
+    client = _make_client(tmp_path)
+
+    async def fake_list(url: str):
+        return {
+            "ok": True,
+            "url": url,
+            "models": [{"name": "glm-ocr:latest", "size_bytes": 1000, "size_gb": 1.0, "family": "glm", "parameter_size": "1B"}],
+            "error": None,
+        }
+
+    monkeypatch.setattr(server_mod, "list_ollama_models", fake_list)
+    res = client.get("/api/ocr/ollama-models?url=http://localhost:11434")
+    assert res.status_code == 200
+    assert res.json()["ok"] is True
+    assert res.json()["models"][0]["name"] == "glm-ocr:latest"

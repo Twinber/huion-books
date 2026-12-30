@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from huion_books.config import Settings
-from huion_books.ocr import OcrError, transcribe_image
+from huion_books.ocr import OcrError, list_ollama_models, transcribe_image
 
 
 def test_ocr_disabled_raises_clear_error(tmp_path: Path):
@@ -82,3 +82,90 @@ def test_ocr_ollama_parses_response(tmp_path: Path, monkeypatch):
     )
     assert text == "Idea clave"
     assert label == "ollama:qwen2.5vl:7b"
+
+
+def test_ocr_ollama_retries_without_think_when_unsupported(tmp_path: Path, monkeypatch):
+    img = tmp_path / "p.png"
+    img.write_bytes(b"fake-png")
+    sent_payloads = []
+
+    class FakeResponse:
+        def __init__(self, status_code, text, body):
+            self.status_code = status_code
+            self.text = text
+            self._body = body
+
+        def json(self):
+            return self._body
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def post(self, url, json=None):
+            sent_payloads.append(dict(json))
+            if "think" in json:
+                return FakeResponse(400, "model does not support think parameter", {})
+            return FakeResponse(200, "ok", {"message": {"content": "Texto limpio"}})
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+    text, label = asyncio.run(transcribe_image(img, Settings(ocr_provider="ollama", ollama_model="glm-ocr:latest")))
+    assert text == "Texto limpio"
+    assert label == "ollama:glm-ocr:latest"
+    assert "think" in sent_payloads[0] and "think" not in sent_payloads[1]
+
+
+def test_list_ollama_models_ok_and_error(monkeypatch):
+    class FakeOkResponse:
+        status_code = 200
+
+        def json(self):
+            return {
+                "models": [
+                    {"name": "qwen3-vl:4b", "size": 3_300_000_000, "details": {"family": "qwen3vl", "parameter_size": "4B"}},
+                    {"name": "glm-ocr:latest", "size": 2_200_000_000, "details": {"family": "glm", "parameter_size": "1B"}},
+                ]
+            }
+
+    class FakeOkClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, url):
+            assert url == "http://localhost:11434/api/tags"
+            return FakeOkResponse()
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeOkClient)
+    res = asyncio.run(list_ollama_models("http://localhost:11434"))
+    assert res["ok"] is True
+    assert [m["name"] for m in res["models"]] == ["glm-ocr:latest", "qwen3-vl:4b"]
+
+    class FakeErrClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, url):
+            raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeErrClient)
+    err = asyncio.run(list_ollama_models("http://localhost:11434"))
+    assert err["ok"] is False
+    assert err["models"] == []
