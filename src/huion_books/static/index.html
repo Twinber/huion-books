@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Huion Books — Cuadernos X10</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">HB</div>
+        <div>
+          <div class="brand-name">Huion Books</div>
+          <div class="brand-sub">Note X10 · Obsidian · Drive</div>
+        </div>
+      </div>
+
+      <div class="sidebar-actions">
+        <button id="tablet-status-pill" class="status-pill" type="button" title="Estado Bluetooth de la X10 (clic para actualizar)">
+          <span id="tablet-led" class="led led-off"></span>
+          <span id="tablet-status-text">Comprobando X10...</span>
+        </button>
+        <button id="btn-sync-ble" class="btn btn-primary btn-block">Sincronizar X10</button>
+        <div class="action-row">
+          <label class="btn btn-ghost btn-sm" for="file-import">Importar JSON</label>
+          <input id="file-import" type="file" accept=".json" multiple hidden>
+          <button id="btn-drive-sync" class="btn btn-ghost btn-sm">Drive</button>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button id="nav-inbox" class="nav-item active" data-view="inbox">
+          <span>Bandeja de entrada</span>
+          <span id="badge-inbox" class="badge">0</span>
+        </button>
+
+        <div class="nav-section">
+          <span>Cuadernos</span>
+          <button id="btn-new-book" class="icon-btn" title="Nuevo cuaderno">+</button>
+        </div>
+        <div id="books-list" class="books-list"></div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="btn-settings" class="nav-item">
+          <span>Ajustes y Diagnóstico</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="view-title">Bandeja de entrada</h1>
+          <p id="view-subtitle" class="subtitle">Descarga páginas de la X10 sin borrarlas y clasifícalas en tus cuadernos.</p>
+        </div>
+        <div id="topbar-actions" class="topbar-actions"></div>
+      </header>
+
+      <div id="banner-area"></div>
+      <div id="toast-area" class="toast-area"></div>
+
+      <section id="content-area" class="content-area"></section>
+    </main>
+  </div>
+
+  <!-- Modal: Nuevo / Editar Book -->
+  <div id="modal-book" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-book-title">Nuevo cuaderno</h2>
+        <button class="icon-btn" data-close="modal-book">&times;</button>
+      </div>
+      <form id="form-book" class="form">
+        <input id="book-id" type="hidden">
+        <label>Nombre
+          <input id="book-name" type="text" placeholder="Ej. Notas diarias, Arquitectura IA..." required>
+        </label>
+        <label>Descripción (opcional)
+          <input id="book-desc" type="text" placeholder="Breve descripción del cuaderno">
+        </label>
+        <div class="form-row">
+          <label>Papel
+            <select id="book-paper">
+              <option value="dotted">Punteado</option>
+              <option value="ruled">Rayado</option>
+              <option value="grid">Cuadrícula</option>
+              <option value="plain">Liso</option>
+            </select>
+          </label>
+          <label>Color
+            <input id="book-color" type="color" value="#3f51b5">
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close="modal-book">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Inspector de página -->
+  <div id="modal-page" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2 id="modal-page-heading">Página</h2>
+        <div class="modal-head-actions">
+          <button id="btn-toggle-format" class="btn btn-ghost btn-sm">Ver PNG</button>
+          <button id="btn-page-ocr" class="btn btn-secondary btn-sm">Transcribir (OCR)</button>
+          <button class="icon-btn" data-close="modal-page">&times;</button>
+        </div>
+      </div>
+      <div class="inspector-grid">
+        <div class="inspector-canvas">
+          <img id="inspector-img" alt="Vista previa de página">
+        </div>
+        <form id="form-page" class="inspector-side form">
+          <input id="page-id" type="hidden">
+          <label>Título
+            <input id="page-title" type="text" required>
+          </label>
+          <label>Cuaderno
+            <select id="page-book"></select>
+          </label>
+          <label>Etiquetas (separadas por comas)
+            <input id="page-tags" type="text" placeholder="daily, arquitectura, idea">
+          </label>
+          <label>Transcripción (Markdown)
+            <textarea id="page-ocr" rows="8" placeholder="Pulsa «Transcribir (OCR)» o escribe aquí la transcripción..."></textarea>
+          </label>
+          <label>Notas
+            <textarea id="page-notes" rows="3" placeholder="Apuntes adicionales..."></textarea>
+          </label>
+          <div id="page-meta" class="meta-line"></div>
+          <div class="modal-actions space-between">
+            <button type="button" id="btn-page-delete" class="btn btn-danger-ghost btn-sm">Eliminar</button>
+            <div class="action-row">
+              <button type="button" class="btn btn-ghost" data-close="modal-page">Cerrar</button>
+              <button type="submit" class="btn btn-primary">Guardar en Obsidian</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Ajustes y Diagnóstico -->
+  <div id="modal-settings" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2>Ajustes y Diagnóstico</h2>
+        <button class="icon-btn" data-close="modal-settings">&times;</button>
+      </div>
+      <div class="settings-grid">
+        <form id="form-settings" class="form">
+          <label>Carpeta de Cuadernos en Obsidian
+            <input id="set-obsidian" type="text">
+          </label>
+          <div class="form-row">
+            <label>MAC de la HUION Note X10
+              <input id="set-mac" type="text" placeholder="AA:BB:CC:DD:EE:FF (opcional, autodetectable)">
+            </label>
+            <label>Papel por defecto
+              <select id="set-paper">
+                <option value="dotted">Punteado</option>
+                <option value="ruled">Rayado</option>
+                <option value="grid">Cuadrícula</option>
+                <option value="plain">Liso</option>
+              </select>
+            </label>
+          </div>
+          <label>PIN de la tableta (opcional, 6 dígitos)
+            <input id="set-pin" type="password" placeholder="Dejar vacío para conservar el actual">
+          </label>
+
+          <hr>
+          <h3>Transcripción (OCR)</h3>
+          <label>Motor OCR
+            <select id="set-ocr-provider">
+              <option value="none">Desactivado</option>
+              <option value="gemini">Gemini API</option>
+              <option value="ollama">Ollama (local o GPU remota)</option>
+            </select>
+          </label>
+          <div id="ocr-gemini-fields" class="form-sub hidden">
+            <label>GEMINI_API_KEY
+              <input id="set-gemini-key" type="password" placeholder="Dejar vacío para conservar la actual">
+            </label>
+            <label>Modelo Gemini
+              <input id="set-gemini-model" type="text" placeholder="gemini-2.5-flash">
+            </label>
+          </div>
+          <div id="ocr-ollama-fields" class="form-sub hidden">
+            <label>URL de Ollama
+              <input id="set-ollama-url" type="text" placeholder="http://localhost:11434">
+            </label>
+            <label>Modelo de visión
+              <input id="set-ollama-model" type="text" placeholder="qwen2.5vl:7b">
+            </label>
+          </div>
+
+          <hr>
+          <h3>Copia a Google Drive (rclone)</h3>
+          <label>Destino rclone
+            <input id="set-rclone-remote" type="text" placeholder="gdrive:HuionBooks">
+          </label>
+          <label class="checkbox-label">
+            <input id="set-rclone-auto" type="checkbox">
+            Sincronizar automáticamente al archivar o editar en un cuaderno
+          </label>
+
+          <div class="modal-actions">
+            <button type="button" class="btn btn-ghost" data-close="modal-settings">Cerrar</button>
+            <button type="submit" class="btn btn-primary">Guardar ajustes</button>
+          </div>
+        </form>
+
+        <div class="doctor-panel">
+          <div class="doctor-head">
+            <h3>Diagnóstico del sistema</h3>
+            <button id="btn-refresh-doctor" class="btn btn-ghost btn-sm">Comprobar</button>
+          </div>
+          <div id="doctor-list" class="doctor-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmar limpieza en la X10 -->
+  <div id="modal-clear" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Limpiar páginas ya archivadas de la X10</h2>
+        <button class="icon-btn" data-close="modal-clear">&times;</button>
+      </div>
+      <p id="clear-summary"></p>
+      <p class="hint">Solo se borrarán páginas que ya están guardadas y verificadas en un cuaderno de Obsidian.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="modal-clear">Cancelar</button>
+        <button type="button" id="btn-confirm-clear" class="btn btn-danger">Sí, limpiar de la X10</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

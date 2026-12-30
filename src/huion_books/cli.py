@@ -1,0 +1,92 @@
+"""CLI entrypoint for Huion Books (`serve`, `doctor`, `import`)."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import threading
+import webbrowser
+from pathlib import Path
+
+import uvicorn
+
+from huion_books.config import load_settings
+from huion_books.doctor import run_doctor
+from huion_books.store import BookStore
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    url = f"http://{args.host}:{args.port}"
+    print(f"Huion Books escuchando en {url}")
+    if args.open:
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    uvicorn.run("huion_books.server:app", host=args.host, port=args.port, reload=args.reload)
+    return 0
+
+
+def cmd_doctor(_args: argparse.Namespace) -> int:
+    settings = load_settings()
+    report = run_doctor(settings)
+    for c in report["checks"]:
+        mark = "OK  " if c["ok"] else "WARN"
+        print(f"[{mark}] {c['label']}: {c['detail']}")
+    return 0 if report["all_core_ok"] else 1
+
+
+def cmd_import(args: argparse.Namespace) -> int:
+    settings = load_settings()
+    store = BookStore(settings)
+    target = Path(args.path).expanduser()
+    if target.is_dir():
+        files = sorted(target.glob("*.json"))
+    elif target.is_file():
+        files = [target]
+    else:
+        print(f"error: no existe {target}", file=sys.stderr)
+        return 1
+
+    created_count = 0
+    skipped_count = 0
+    for fp in files:
+        data = json.loads(fp.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or "strokes" not in data:
+            continue
+        idx = data.get("page") if isinstance(data.get("page"), int) else None
+        rec, created = store.ingest_page(data, source="import", device_page_index=idx)
+        if created:
+            created_count += 1
+            print(f"+ {fp.name} -> Inbox #{rec['id']} ({rec['strokes_count']} trazos)")
+        else:
+            skipped_count += 1
+            print(f"= {fp.name} ya existía (ID #{rec['id']})")
+    print(f"Importadas: {created_count} nuevas, {skipped_count} duplicadas omitidas.")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="huion-books", description="Gestor local de cuadernos para HUION Note X10")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("serve", help="arranca la interfaz web local")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--open", action="store_true", help="abrir navegador automáticamente")
+    s.add_argument("--reload", action="store_true")
+    s.set_defaults(func=cmd_serve)
+
+    d = sub.add_parser("doctor", help="comprueba BlueZ, dbus-fast, Obsidian, rclone y OCR")
+    d.set_defaults(func=cmd_doctor)
+
+    i = sub.add_parser("import", help="importa un .json o una carpeta de .json a la bandeja")
+    i.add_argument("path", help="archivo .json o carpeta (ej. notes-out/)")
+    i.set_defaults(func=cmd_import)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
