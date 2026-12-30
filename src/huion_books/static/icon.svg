@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e2235"/>
+      <stop offset="100%" stop-color="#141724"/>
+    </linearGradient>
+    <linearGradient id="cover" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4f63e7"/>
+      <stop offset="100%" stop-color="#303f9f"/>
+    </linearGradient>
+    <linearGradient id="nib" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer rounded icon base -->
+  <rect x="16" y="16" width="224" height="224" rx="50" fill="url(#bg)"/>
+  <rect x="17" y="17" width="222" height="222" rx="49" fill="none" stroke="#394162" stroke-width="2"/>
+
+  <!-- Notebook cover shadow & spine -->
+  <rect x="64" y="50" width="128" height="158" rx="16" fill="#0d0f18" opacity="0.45"/>
+  <rect x="58" y="46" width="128" height="158" rx="16" fill="url(#cover)"/>
+  <rect x="58" y="46" width="24" height="158" rx="12" fill="#232d6b"/>
+  <line x1="82" y1="48" x2="82" y2="202" stroke="#6c7ef3" stroke-width="1.5" opacity="0.55"/>
+
+  <!-- Clean white inner page peek -->
+  <rect x="92" y="66" width="80" height="118" rx="8" fill="#f8fafc" opacity="0.96"/>
+
+  <!-- Crisp page lines -->
+  <line x1="106" y1="90" x2="158" y2="90" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/>
+  <line x1="106" y1="112" x2="150" y2="112" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round"/>
+  <line x1="106" y1="134" x2="144" y2="134" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round"/>
+  <line x1="106" y1="156" x2="134" y2="156" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Stylus pen diagonal -->
+  <g transform="translate(166 138) rotate(-42)">
+    <rect x="-10" y="-58" width="20" height="74" rx="10" fill="url(#nib)" stroke="#1e293b" stroke-width="2.5"/>
+    <path d="M-9 16 L9 16 L0 36 Z" fill="#e2e8f0" stroke="#1e293b" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="0" cy="-42" r="3" fill="#4f63e7"/>
+  </g>
+
+  <!-- Live BLE status dot -->
+  <circle cx="192" cy="64" r="14" fill="#141724"/>
+  <circle cx="192" cy="64" r="9.5" fill="#22c55e"/>
+</svg>

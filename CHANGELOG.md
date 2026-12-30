@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6 — 2026-12-30
+
+- Integración nativa como app de escritorio en Ubuntu/GNOME (`src/huion_books/desktop.py`, `src/huion_books/__main__.py`, icono SVG propio `static/icon.svg` y script `scripts/install-ubuntu.sh`).
+- Nuevos comandos CLI: `huion-books launch [--on-demand] [--browser]`, `huion-books install-desktop [--on-demand]` y `huion-books uninstall-desktop`.
+- Soporte para ambos modos: servicio `systemd --user` en segundo plano (por defecto, con acción *Reiniciar servicio*) y modo bajo demanda (`--on-demand`, apaga el servidor al cerrar la ventana dedicada `--app` de Chrome/Chromium).
+
 ## 0.1.5 — 2026-12-30
 
 - Cambiado modelo Gemini por defecto de `gemini-3.8-flash` a **`gemini-3.5-flash-lite`** (respuesta ~1,3 s/página en OCR manuscrito; `gemini-3.8-flash` y el resto de modelos detectados siguen seleccionables desde Ajustes).

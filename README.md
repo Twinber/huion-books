@@ -2,7 +2,7 @@
 
 Estudio web local para la **HUION Note X10** en Linux: sincronización BLE sin nube, render con **grosor por presión** (SVG, PNG con Pillow y PDF multipágina sin ImageMagick), **bandeja de entrada visual** para clasificar páginas en **cuadernos (*books*)**, exportación directa a **Obsidian**, transcripción **OCR pluggable** (Gemini API / Ollama) y copia de seguridad a **Google Drive vía `rclone`**.
 
-Versión actual: **`0.1.5`**.
+Versión actual: **`0.1.6`**.
 
 ## Requisitos
 
@@ -23,9 +23,32 @@ uv run huion-books serve --open
 
 La interfaz se abre en `http://127.0.0.1:8765`.
 
+## Instalación como app de escritorio en Ubuntu
+
+Para abrir **Huion Books** desde el menú de aplicaciones y fijarlo en el Dock sin terminal (ventana dedicada en modo `--app` con icono propio):
+
+```bash
+./scripts/install-ubuntu.sh
+```
+
+- **Por defecto (servicio `systemd --user`):** mantiene el backend local listo en `127.0.0.1:8765`, abre al instante y añade *Reiniciar servicio* en el clic derecho del Dock.
+- **Modo bajo demanda (sin servicio residente):** arranca el servidor al abrir la ventana y lo cierra al cerrarla:
+  ```bash
+  ./scripts/install-ubuntu.sh --on-demand
+  # o más adelante:
+  huion-books install-desktop --on-demand
+  ```
+- **Desinstalar integración de escritorio** (conserva tu configuración, base de datos y bóveda de Obsidian):
+  ```bash
+  huion-books uninstall-desktop
+  ```
+
 ## CLI
 
 ```bash
+huion-books launch [--on-demand] [--browser] [--host 127.0.0.1] [--port 8765]
+huion-books install-desktop [--on-demand] [--host 127.0.0.1] [--port 8765] [--no-start]
+huion-books uninstall-desktop
 uv run huion-books serve [--host 127.0.0.1] [--port 8765] [--open]
 uv run huion-books doctor
 uv run huion-books import /ruta/a/notes-out/
