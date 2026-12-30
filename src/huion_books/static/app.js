@@ -345,6 +345,44 @@ function toggleOcrFields(provider) {
   $('#ocr-ollama-fields').classList.toggle('hidden', provider !== 'ollama');
 }
 
+async function loadGeminiModels(selectedModel = null) {
+  const select = $('#set-gemini-model');
+  const hint = $('#gemini-models-hint');
+  if (!select || !hint) return;
+  const current = selectedModel !== null ? selectedModel : select.value;
+  const typedKey = ($('#set-gemini-key').value || '').trim();
+  hint.textContent = 'Consultando modelos en Gemini API...';
+  try {
+    const data = await api('/api/ocr/gemini-models', {
+      method: 'POST',
+      body: JSON.stringify({ api_key: typedKey || null }),
+    });
+    if (!data.ok) {
+      hint.textContent = data.error || 'No se pudieron consultar los modelos.';
+      return;
+    }
+    const names = data.models.map((m) => m.name);
+    select.innerHTML = '';
+    for (const m of data.models) {
+      const opt = document.createElement('option');
+      opt.value = m.name;
+      opt.textContent = m.display_name && m.display_name !== m.name ? `${m.name} — ${m.display_name}` : m.name;
+      select.appendChild(opt);
+    }
+    if (current && !names.includes(current)) {
+      const missing = document.createElement('option');
+      missing.value = current;
+      missing.textContent = `${current} (guardado)`;
+      select.prepend(missing);
+    }
+    if (current) select.value = current;
+    else if (names.length) select.value = names[0];
+    hint.textContent = `${names.length} modelo(s) disponible(s) en tu clave de Gemini API.`;
+  } catch (err) {
+    hint.textContent = `Error al consultar Gemini: ${err.message}`;
+  }
+}
+
 async function loadOllamaModels(selectedModel = null) {
   const select = $('#set-ollama-model');
   const hint = $('#ollama-models-hint');
@@ -409,12 +447,21 @@ async function openSettingsModal() {
   $('#set-ocr-provider').value = s.ocr_provider;
   $('#set-gemini-key').value = '';
   $('#set-gemini-key').placeholder = s.has_gemini_key ? 'Guardada (dejar vacío para conservar)' : 'Pega tu GEMINI_API_KEY';
-  $('#set-gemini-model').value = s.gemini_model;
+  const gSel = $('#set-gemini-model');
+  if (s.gemini_model && ![...gSel.options].some((o) => o.value === s.gemini_model)) {
+    const opt = document.createElement('option');
+    opt.value = s.gemini_model;
+    opt.textContent = s.gemini_model;
+    gSel.prepend(opt);
+  }
+  gSel.value = s.gemini_model;
+  $('#gemini-models-hint').textContent = s.has_gemini_key ? '' : 'Guarda o pega tu clave y pulsa Detectar modelos.';
   $('#set-ollama-url').value = s.ollama_url;
   $('#set-rclone-remote').value = s.rclone_remote;
   $('#set-rclone-auto').checked = Boolean(s.rclone_auto_sync);
   toggleOcrFields(s.ocr_provider);
   openModal('modal-settings');
+  if (s.has_gemini_key && s.ocr_provider === 'gemini') loadGeminiModels(s.gemini_model);
   loadOllamaModels(s.ollama_model);
   loadDoctor();
 }
@@ -432,8 +479,10 @@ $('#btn-refresh-doctor').onclick = () => loadDoctor();
 $('#set-ocr-provider').onchange = (e) => {
   toggleOcrFields(e.target.value);
   if (e.target.value === 'ollama') loadOllamaModels();
+  if (e.target.value === 'gemini') loadGeminiModels();
 };
 $('#btn-refresh-ollama').onclick = () => loadOllamaModels();
+$('#btn-refresh-gemini').onclick = () => loadGeminiModels();
 
 $('#btn-toggle-format').onclick = () => {
   state.previewFormat = state.previewFormat === 'svg' ? 'png' : 'svg';

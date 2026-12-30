@@ -157,3 +157,24 @@ def test_ollama_models_endpoint(tmp_path: Path, monkeypatch):
     assert res.status_code == 200
     assert res.json()["ok"] is True
     assert res.json()["models"][0]["name"] == "glm-ocr:latest"
+
+
+def test_gemini_models_endpoint(tmp_path: Path, monkeypatch):
+    import huion_books.server as server_mod
+
+    client = _make_client(tmp_path)
+    dummy_key = secrets.token_urlsafe(12)
+
+    async def fake_list(api_key: str):
+        assert api_key == dummy_key
+        return {
+            "ok": True,
+            "models": [{"name": "gemini-3.8-flash", "display_name": "Gemini 3.8 Flash", "description": ""}],
+            "error": None,
+        }
+
+    monkeypatch.setattr(server_mod, "list_gemini_models", fake_list)
+    res = client.post("/api/ocr/gemini-models", json={"api_key": dummy_key})
+    assert res.status_code == 200
+    assert res.json()["ok"] is True
+    assert res.json()["models"][0]["name"] == "gemini-3.8-flash"

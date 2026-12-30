@@ -24,7 +24,7 @@ from huion_books.config import (
 )
 from huion_books.doctor import run_doctor
 from huion_books.drive_sync import rclone_status, sync_to_drive
-from huion_books.ocr import OcrError, list_ollama_models, transcribe_image
+from huion_books.ocr import OcrError, list_gemini_models, list_ollama_models, transcribe_image
 from huion_books.store import BookStore
 
 log = logging.getLogger("huion_books.server")
@@ -73,6 +73,10 @@ class ClearDeviceRequest(BaseModel):
     confirm: bool = False
 
 
+class GeminiModelsRequest(BaseModel):
+    api_key: str | None = None
+
+
 def create_app(initial_settings: Settings | None = None, config_path: Path | None = None) -> FastAPI:
     app = FastAPI(title="Huion Books", version=__version__)
     state: dict[str, Any] = {
@@ -108,6 +112,12 @@ def create_app(initial_settings: Settings | None = None, config_path: Path | Non
     async def ollama_models(url: str | None = None) -> dict:
         target_url = (url or "").strip() or get_settings().ollama_url
         return await list_ollama_models(target_url)
+
+    @app.post("/api/ocr/gemini-models")
+    async def gemini_models(payload: GeminiModelsRequest | None = None) -> dict:
+        provided = (payload.api_key or "").strip() if payload else ""
+        key = provided or get_settings().effective_gemini_key()
+        return await list_gemini_models(key)
 
     @app.get("/api/settings")
     def read_settings() -> dict:

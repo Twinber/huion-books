@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from huion_books.config import Settings
-from huion_books.ocr import OcrError, list_ollama_models, transcribe_image
+from huion_books.ocr import OcrError, list_gemini_models, list_ollama_models, transcribe_image
 
 
 def test_ocr_disabled_raises_clear_error(tmp_path: Path):
@@ -38,17 +38,58 @@ def test_ocr_gemini_parses_response(tmp_path: Path, monkeypatch):
         async def __aexit__(self, *args):
             pass
 
-        async def post(self, url, params=None, json=None):
+        async def post(self, url, headers=None, json=None):
             assert "generateContent" in url
-            assert params["key"] == dummy_key
+            assert headers["x-goog-api-key"] == dummy_key
             return FakeResponse()
 
     monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
     text, label = asyncio.run(
-        transcribe_image(img, Settings(ocr_provider="gemini", gemini_api_key=dummy_key, gemini_model="gemini-2.5-flash"))
+        transcribe_image(img, Settings(ocr_provider="gemini", gemini_api_key=dummy_key, gemini_model="gemini-3.8-flash"))
     )
     assert text == "# Apunte\n- línea 1"
-    assert label == "gemini:gemini-2.5-flash"
+    assert label == "gemini:gemini-3.8-flash"
+
+
+def test_list_gemini_models_filters_and_sorts(monkeypatch):
+    dummy_key = secrets.token_urlsafe(16)
+
+    class FakeOkResponse:
+        status_code = 200
+        text = "ok"
+
+        def json(self):
+            return {
+                "models": [
+                    {"name": "models/gemini-3.5-flash-lite", "displayName": "Gemini 3.5 Flash-Lite", "supportedGenerationMethods": ["generateContent"]},
+                    {"name": "models/gemini-3.8-flash", "displayName": "Gemini 3.8 Flash", "supportedGenerationMethods": ["generateContent"]},
+                    {"name": "models/gemini-4-argon", "displayName": "Gemini 4 Argon", "supportedGenerationMethods": ["generateContent"]},
+                    {"name": "models/gemini-embedding-001", "displayName": "Embedding", "supportedGenerationMethods": ["embedContent"]},
+                    {"name": "models/gemini-3.1-tts", "displayName": "TTS", "supportedGenerationMethods": ["generateContent"]},
+                ]
+            }
+
+    class FakeOkClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, url, params=None, headers=None):
+            assert headers["x-goog-api-key"] == dummy_key
+            return FakeOkResponse()
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeOkClient)
+    res = asyncio.run(list_gemini_models(dummy_key))
+    assert res["ok"] is True
+    assert [m["name"] for m in res["models"]] == ["gemini-4-argon", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+
+    empty = asyncio.run(list_gemini_models(""))
+    assert empty["ok"] is False
 
 
 def test_ocr_ollama_parses_response(tmp_path: Path, monkeypatch):

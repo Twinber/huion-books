@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import re
 from pathlib import Path
 
 import httpx
@@ -14,9 +15,69 @@ OCR_PROMPT = (
     "No añadas explicaciones ni comentarios fuera de la transcripción."
 )
 
+_EXCLUDED_GEMINI_TOKENS = ("embedding", "tts", "imagen", "veo", "aqa", "robotics", "transcribe", "live", "native-audio")
+_VER_RE = re.compile(r"^gemini-(\d+)(?:\.(\d+))?")
+
 
 class OcrError(Exception):
     """Raised when OCR is disabled, misconfigured, or fails upstream."""
+
+
+def _gemini_sort_key(model_name: str) -> tuple:
+    m = _VER_RE.match(model_name)
+    major = int(m.group(1)) if m else 0
+    minor = int(m.group(2)) if (m and m.group(2)) else 0
+    is_flash = 1 if "flash" in model_name else 0
+    is_stable = 0 if ("preview" in model_name or "exp" in model_name) else 1
+    return (-major, -minor, -is_stable, -is_flash, model_name)
+
+
+async def list_gemini_models(api_key: str, timeout: float = 5.0) -> dict:
+    """Query Gemini API `v1beta/models` using the `x-goog-api-key` header."""
+    key = api_key.strip()
+    if not key:
+        return {
+            "ok": False,
+            "models": [],
+            "error": "Introduce o guarda GEMINI_API_KEY primero.",
+        }
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.get(
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                params={"pageSize": 100},
+                headers={"x-goog-api-key": key},
+            )
+        if resp.status_code >= 400:
+            return {
+                "ok": False,
+                "models": [],
+                "error": f"Gemini devolvió HTTP {resp.status_code}: {resp.text[:200]}",
+            }
+        data = resp.json()
+    except Exception as exc:
+        return {"ok": False, "models": [], "error": str(exc)}
+
+    models: list[dict] = []
+    for item in data.get("models") or []:
+        raw_name = item.get("name") or ""
+        if not raw_name.startswith("models/gemini-"):
+            continue
+        short_id = raw_name.removeprefix("models/")
+        if any(tok in short_id.lower() for tok in _EXCLUDED_GEMINI_TOKENS):
+            continue
+        methods = item.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods:
+            continue
+        models.append(
+            {
+                "name": short_id,
+                "display_name": item.get("displayName") or short_id,
+                "description": (item.get("description") or "")[:140],
+            }
+        )
+    models.sort(key=lambda m: _gemini_sort_key(m["name"]))
+    return {"ok": True, "models": models, "error": None}
 
 
 async def list_ollama_models(ollama_url: str, timeout: float = 3.0) -> dict:
@@ -76,7 +137,7 @@ async def transcribe_image(png_path: Path, settings: Settings) -> tuple[str, str
         api_key = settings.effective_gemini_key()
         if not api_key:
             raise OcrError("Falta GEMINI_API_KEY en Ajustes o en el entorno.")
-        model = settings.gemini_model.strip() or "gemini-2.5-flash"
+        model = settings.gemini_model.strip() or "gemini-3.8-flash"
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         payload = {
             "contents": [
@@ -89,7 +150,7 @@ async def transcribe_image(png_path: Path, settings: Settings) -> tuple[str, str
             ]
         }
         async with httpx.AsyncClient(timeout=60.0) as client:
-            resp = await client.post(url, params={"key": api_key}, json=payload)
+            resp = await client.post(url, headers={"x-goog-api-key": api_key}, json=payload)
         if resp.status_code >= 400:
             raise OcrError(f"Gemini devolvió HTTP {resp.status_code}: {resp.text[:300]}")
         data = resp.json()
@@ -102,7 +163,7 @@ async def transcribe_image(png_path: Path, settings: Settings) -> tuple[str, str
 
     if provider == "ollama":
         base = settings.ollama_url.rstrip("/")
-        model = settings.ollama_model.strip() or "qwen3-vl:4b"
+        model = settings.ollama_model.strip() or "glm-ocr:latest"
         url = f"{base}/api/chat"
         payload = {
             "model": model,

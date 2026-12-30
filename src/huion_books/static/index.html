@@ -187,11 +187,20 @@
           </label>
           <div id="ocr-gemini-fields" class="form-sub hidden">
             <label>GEMINI_API_KEY
-              <input id="set-gemini-key" type="password" placeholder="Dejar vacío para conservar la actual">
+              <div class="action-row">
+                <input id="set-gemini-key" type="password" placeholder="Dejar vacío para conservar la actual" style="flex:1">
+                <button type="button" id="btn-refresh-gemini" class="btn btn-ghost btn-sm">Detectar modelos</button>
+              </div>
             </label>
-            <label>Modelo Gemini
-              <input id="set-gemini-model" type="text" placeholder="gemini-2.5-flash">
+            <label>Modelo Gemini disponible
+              <select id="set-gemini-model">
+                <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+                <option value="gemini-4-argon">gemini-4-argon</option>
+                <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+              </select>
             </label>
+            <div id="gemini-models-hint" class="meta-line"></div>
           </div>
           <div id="ocr-ollama-fields" class="form-sub hidden">
             <label>URL de Ollama

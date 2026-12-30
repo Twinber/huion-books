@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 — 2026-12-30
+
+- Actualizado modelo Gemini por defecto de `gemini-2.5-flash` (deprecado) a **`gemini-3.8-flash`**.
+- Añadida detección dinámica de modelos de Gemini API (`POST /api/ocr/gemini-models` con cabecera `x-goog-api-key`, sin exponer la clave en URL), selector desplegable y botón **Detectar modelos** en Ajustes.
+- `transcribe_image` envía ahora la clave de Gemini por cabecera `x-goog-api-key`.
+
 ## 0.1.3 — 2026-12-30
 
 - Detección automática de modelos disponibles en Ollama (`GET /api/ocr/ollama-models`): selector desplegable en Ajustes con botón **Detectar modelos**, tamaño en GB y verificación real en `doctor`.
