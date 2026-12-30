@@ -9,7 +9,7 @@ from typing import Iterable
 
 from PIL import Image, ImageDraw
 
-from huion_books.config import PaperStyle
+from huion_books.config import InkThickness, PaperStyle
 
 PAGE_W = 900
 PAGE_H = 1190
@@ -18,14 +18,23 @@ PAPER_BG = "#fcfaf4"
 INK_COLOR = "#1a1d24"
 PAPER_LINE = "#ddd6c8"
 PAPER_DOT = "#c7bfb0"
-MIN_STROKE_W = 0.9
-MAX_STROKE_W = 4.2
+# (min_width_px, max_width_px, gamma) on a 900px-wide canvas
+INK_PROFILES: dict[str, tuple[float, float, float]] = {
+    "fine": (0.65, 2.0, 1.15),
+    "medium": (0.8, 2.9, 0.95),
+    "thick": (0.9, 4.2, 0.72),
+}
 
 
-def _pressure_width(press: float, max_press: float, scale: float = 1.0) -> float:
+def _pressure_width(
+    press: float,
+    max_press: float,
+    scale: float = 1.0,
+    ink: InkThickness = "fine",
+) -> float:
+    min_w, max_w, gamma = INK_PROFILES.get(ink, INK_PROFILES["fine"])
     norm = 0.0 if max_press <= 0 else max(0.0, min(1.0, press / max_press))
-    # Gentle gamma curve so light notes stay crisp and heavy strokes gain body
-    w = MIN_STROKE_W + (norm ** 0.72) * (MAX_STROKE_W - MIN_STROKE_W)
+    w = min_w + (norm ** gamma) * (max_w - min_w)
     return w * scale
 
 
@@ -67,6 +76,7 @@ def render_svg(
     height: int = PAGE_H,
     pad: int = PAD,
     paper: PaperStyle = "dotted",
+    ink: InkThickness = "fine",
 ) -> str:
     """Render raw JSON stroke dict into a crisp pressure-sensitive SVG."""
     max_x = float(page_data.get("max_x") or 28200.0)
@@ -83,25 +93,25 @@ def render_svg(
         p = float(pt.get("press", max_press * 0.4))
         return x, y, p
 
-    # Quantize width to 0.3px buckets and merge consecutive segments sharing the
+    # Quantize width to 0.15px buckets and merge consecutive segments sharing the
     # same width for compact, fast-rendering SVG while keeping pressure expression.
     paths: list[str] = []
     for stroke in strokes:
         if len(stroke) < 2:
             continue
         pts = [map_pt(pt) for pt in stroke]
-        cur_w = round(_pressure_width((pts[0][2] + pts[1][2]) * 0.5, max_press) / 0.3) * 0.3
+        cur_w = round(_pressure_width((pts[0][2] + pts[1][2]) * 0.5, max_press, ink=ink) / 0.15) * 0.15
         cur_d = [f"M{pts[0][0]:.1f},{pts[0][1]:.1f}", f"L{pts[1][0]:.1f},{pts[1][1]:.1f}"]
         for i in range(1, len(pts) - 1):
-            w = round(_pressure_width((pts[i][2] + pts[i + 1][2]) * 0.5, max_press) / 0.3) * 0.3
+            w = round(_pressure_width((pts[i][2] + pts[i + 1][2]) * 0.5, max_press, ink=ink) / 0.15) * 0.15
             nx, ny = pts[i + 1][0], pts[i + 1][1]
             if abs(w - cur_w) < 0.01:
                 cur_d.append(f"L{nx:.1f},{ny:.1f}")
             else:
-                paths.append(f'<path d="{" ".join(cur_d)}" stroke-width="{cur_w:.1f}"/>')
+                paths.append(f'<path d="{" ".join(cur_d)}" stroke-width="{cur_w:.2f}"/>')
                 cur_w = w
                 cur_d = [f"M{pts[i][0]:.1f},{pts[i][1]:.1f}", f"L{nx:.1f},{ny:.1f}"]
-        paths.append(f'<path d="{" ".join(cur_d)}" stroke-width="{cur_w:.1f}"/>')
+        paths.append(f'<path d="{" ".join(cur_d)}" stroke-width="{cur_w:.2f}"/>')
 
     paper_layer = _paper_svg_layer(paper, width, height, pad)
     ink_layer = (
@@ -150,6 +160,7 @@ def render_png_image(
     pad: int = PAD,
     paper: PaperStyle = "dotted",
     supersample: int = 2,
+    ink: InkThickness = "fine",
 ) -> Image.Image:
     """Render raw JSON stroke dict into an anti-aliased Pillow Image."""
     sw, sh = width * supersample, height * supersample
@@ -175,7 +186,7 @@ def render_png_image(
             x2 = spad + (float(p2["x"]) / max_x) * inner_w
             y2 = spad + (float(p2["y"]) / max_y) * inner_h
             avg_p = (float(p1.get("press", 0)) + float(p2.get("press", 0))) * 0.5
-            lw = max(1, int(round(_pressure_width(avg_p, max_press, scale=float(supersample)))))
+            lw = max(1, int(round(_pressure_width(avg_p, max_press, scale=float(supersample), ink=ink))))
             draw.line((x1, y1, x2, y2), fill=INK_COLOR, width=lw)
             r = lw * 0.5
             if r >= 1.0:
@@ -183,7 +194,7 @@ def render_png_image(
         last = stroke[-1]
         lx = spad + (float(last["x"]) / max_x) * inner_w
         ly = spad + (float(last["y"]) / max_y) * inner_h
-        lr = _pressure_width(float(last.get("press", 0)), max_press, scale=float(supersample)) * 0.5
+        lr = _pressure_width(float(last.get("press", 0)), max_press, scale=float(supersample), ink=ink) * 0.5
         if lr >= 1.0:
             draw.ellipse((lx - lr, ly - lr, lx + lr, ly + lr), fill=INK_COLOR)
 
@@ -198,9 +209,10 @@ def render_png(
     width: int = PAGE_W,
     height: int = PAGE_H,
     paper: PaperStyle = "dotted",
+    ink: InkThickness = "fine",
 ) -> Path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    img = render_png_image(page_data, width=width, height=height, paper=paper)
+    img = render_png_image(page_data, width=width, height=height, paper=paper, ink=ink)
     img.save(out_path, format="PNG", optimize=True)
     return out_path
 

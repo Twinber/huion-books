@@ -442,6 +442,7 @@ async function openSettingsModal() {
   $('#set-obsidian').value = s.obsidian_root;
   $('#set-mac').value = s.tablet_mac;
   $('#set-paper').value = s.default_paper;
+  $('#set-ink-thickness').value = s.ink_thickness || 'fine';
   $('#set-pin').value = '';
   $('#set-pin').placeholder = s.has_tablet_pin ? 'Configurado (dejar vacío para conservar)' : 'Opcional, 6 dígitos';
   $('#set-ocr-provider').value = s.ocr_provider;
@@ -637,6 +638,7 @@ $('#form-settings').onsubmit = async (e) => {
     obsidian_root: $('#set-obsidian').value.trim(),
     tablet_mac: $('#set-mac').value.trim(),
     default_paper: $('#set-paper').value,
+    ink_thickness: $('#set-ink-thickness').value,
     tablet_pin: $('#set-pin').value.trim() || null,
     ocr_provider: $('#set-ocr-provider').value,
     gemini_api_key: $('#set-gemini-key').value.trim() || null,
@@ -649,6 +651,7 @@ $('#form-settings').onsubmit = async (e) => {
   try {
     await api('/api/settings', { method: 'PUT', body: JSON.stringify(body) });
     toast('Ajustes guardados', 'ok');
+    await refreshAll();
     loadDoctor();
     refreshTabletStatus();
   } catch (err) {

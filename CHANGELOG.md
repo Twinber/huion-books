@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8 — 2026-12-30
+
+- Calibrado el grosor de tinta por defecto a estilo **bolígrafo fino** (`fine`: `0.65 → 2.0 px`, curva `norm ** 1.15`; trazo mediano ~1,59 px en lugar de 3,54 px sobre lienzo de 900 px).
+- Añadido selector **Grosor de tinta** en Ajustes (`fine` *Fino — bolígrafo*, `medium` *Medio — gel*, `thick` *Grueso — rotulador*) con `HUION_BOOKS_INK_THICKNESS`.
+- Al cambiar `ink_thickness` en `PUT /api/settings`, se re-renderizan automáticamente todas las páginas de bandeja y cuadernos (y sus `.pdf` en Obsidian) y se refresca la vista al instante.
+
 ## 0.1.7 — 2026-12-30
 
 - Corregido el icono en el Dock de Ubuntu/GNOME bajo Wayland: `huion-books launch` abre `/huion-books` y el `.desktop` usa el `StartupWMClass` real que emite Chrome/Chromium en Wayland (`chrome-127.0.0.1__huion-books-Default`), más ruta absoluta en `Icon=`.

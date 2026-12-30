@@ -302,8 +302,11 @@ class BookStore:
         png_path = inbox / f"{stem}.png"
 
         json_path.write_text(json.dumps(page_data, ensure_ascii=False), encoding="utf-8")
-        svg_path.write_text(render_svg(page_data, paper=self.settings.default_paper), encoding="utf-8")
-        render_png(page_data, png_path, paper=self.settings.default_paper)
+        svg_path.write_text(
+            render_svg(page_data, paper=self.settings.default_paper, ink=self.settings.ink_thickness),
+            encoding="utf-8",
+        )
+        render_png(page_data, png_path, paper=self.settings.default_paper, ink=self.settings.ink_thickness)
 
         strokes_count = len(page_data.get("strokes") or [])
         points_count = count_points(page_data)
@@ -553,8 +556,42 @@ class BookStore:
         if not jp.is_file():
             return
         raw = json.loads(jp.read_text(encoding="utf-8"))
-        Path(page["svg_path"]).write_text(render_svg(raw, paper=paper), encoding="utf-8")
-        render_png(raw, Path(page["png_path"]), paper=paper)
+        Path(page["svg_path"]).write_text(
+            render_svg(raw, paper=paper, ink=self.settings.ink_thickness),
+            encoding="utf-8",
+        )
+        render_png(raw, Path(page["png_path"]), paper=paper, ink=self.settings.ink_thickness)
+
+    def rerender_all_pages(self) -> int:
+        """Re-render SVG/PNG for all inbox and book pages and rebuild affected book PDFs."""
+        with self._conn() as conn:
+            rows = conn.execute("SELECT id, book_id FROM pages").fetchall()
+        book_cache: dict[int, PaperStyle] = {}
+        affected_books: set[int] = set()
+        now = utc_now_iso()
+        count = 0
+        for row in rows:
+            page_id = int(row["id"])
+            book_id = row["book_id"]
+            if book_id is not None:
+                bid = int(book_id)
+                if bid not in book_cache:
+                    book = self.get_book(bid)
+                    book_cache[bid] = book["paper_style"] if book else self.settings.default_paper
+                paper = book_cache[bid]
+                affected_books.add(bid)
+            else:
+                paper = self.settings.default_paper
+            page = self.get_page(page_id)
+            if not page or not Path(page["json_path"]).is_file():
+                continue
+            self._rerender_page_assets(page_id, paper)
+            with self._conn() as conn:
+                conn.execute("UPDATE pages SET updated_at = ? WHERE id = ?", (now, page_id))
+            count += 1
+        for bid in affected_books:
+            self._rebuild_book_artifacts(bid)
+        return count
 
     def _move_page_to_inbox(self, page_id: int) -> None:
         page = self.get_page(page_id)
@@ -570,8 +607,11 @@ class BookStore:
 
         raw = json.loads(Path(page["json_path"]).read_text(encoding="utf-8"))
         new_json.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
-        new_svg.write_text(render_svg(raw, paper=self.settings.default_paper), encoding="utf-8")
-        render_png(raw, new_png, paper=self.settings.default_paper)
+        new_svg.write_text(
+            render_svg(raw, paper=self.settings.default_paper, ink=self.settings.ink_thickness),
+            encoding="utf-8",
+        )
+        render_png(raw, new_png, paper=self.settings.default_paper, ink=self.settings.ink_thickness)
 
         for old_key in ("json_path", "svg_path", "png_path", "md_path"):
             old_p = page.get(old_key)
@@ -612,8 +652,11 @@ class BookStore:
 
         raw = json.loads(Path(page["json_path"]).read_text(encoding="utf-8"))
         new_json.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
-        new_svg.write_text(render_svg(raw, paper=book["paper_style"]), encoding="utf-8")
-        render_png(raw, new_png, paper=book["paper_style"])
+        new_svg.write_text(
+            render_svg(raw, paper=book["paper_style"], ink=self.settings.ink_thickness),
+            encoding="utf-8",
+        )
+        render_png(raw, new_png, paper=book["paper_style"], ink=self.settings.ink_thickness)
 
         tags_yaml = "[" + ", ".join(json.dumps(t, ensure_ascii=False) for t in page["tags"]) + "]"
         frontmatter = "\n".join(

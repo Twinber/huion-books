@@ -2,7 +2,14 @@ from pathlib import Path
 
 from PIL import Image
 
-from huion_books.render import count_points, render_book_pdf, render_png, render_svg, stroke_bounds_summary
+from huion_books.render import (
+    _pressure_width,
+    count_points,
+    render_book_pdf,
+    render_png,
+    render_svg,
+    stroke_bounds_summary,
+)
 
 
 def _sample_page() -> dict:
@@ -38,6 +45,19 @@ def test_render_svg_varies_stroke_width_and_paper_template():
 def test_render_svg_plain_omits_template():
     svg = render_svg(_sample_page(), paper="plain")
     assert 'id="paper-template"' not in svg
+
+
+def test_ink_thickness_profiles():
+    # Typical handwriting median pressure observed on X10 (~73% of 8191)
+    w_fine = _pressure_width(6007, 8191, ink="fine")
+    w_med = _pressure_width(6007, 8191, ink="medium")
+    w_thick = _pressure_width(6007, 8191, ink="thick")
+    assert 1.5 <= w_fine <= 1.7
+    assert w_fine < w_med < w_thick
+
+    svg_fine = render_svg(_sample_page(), ink="fine")
+    svg_thick = render_svg(_sample_page(), ink="thick")
+    assert svg_fine != svg_thick
 
 
 def test_render_png_and_multipage_pdf(tmp_path: Path):

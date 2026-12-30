@@ -13,6 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 PaperStyle = Literal["plain", "ruled", "dotted", "grid"]
+InkThickness = Literal["fine", "medium", "thick"]
 OcrProvider = Literal["none", "gemini", "ollama"]
 
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "huion-books" / "config.json"
@@ -24,6 +25,7 @@ class Settings(BaseModel):
     tablet_mac: str = ""
     tablet_pin: str = ""
     default_paper: PaperStyle = "dotted"
+    ink_thickness: InkThickness = "fine"
     ocr_provider: OcrProvider = "none"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
@@ -67,6 +69,7 @@ class SettingsUpdate(BaseModel):
     tablet_pin: str | None = None
     clear_tablet_pin: bool = False
     default_paper: PaperStyle | None = None
+    ink_thickness: InkThickness | None = None
     ocr_provider: OcrProvider | None = None
     gemini_api_key: str | None = None
     clear_gemini_key: bool = False
@@ -116,6 +119,7 @@ def load_settings(config_path: Path | None = None) -> Settings:
         "tablet_mac": "HUION_BOOKS_TABLET_MAC",
         "tablet_pin": "HUION_BOOKS_TABLET_PIN",
         "default_paper": "HUION_BOOKS_DEFAULT_PAPER",
+        "ink_thickness": "HUION_BOOKS_INK_THICKNESS",
         "ocr_provider": "HUION_BOOKS_OCR_PROVIDER",
         "gemini_model": "HUION_BOOKS_GEMINI_MODEL",
         "ollama_url": "HUION_BOOKS_OLLAMA_URL",
@@ -150,6 +154,7 @@ def apply_settings_update(current: Settings, update: SettingsUpdate) -> Settings
         "data_dir",
         "tablet_mac",
         "default_paper",
+        "ink_thickness",
         "ocr_provider",
         "gemini_model",
         "ollama_url",

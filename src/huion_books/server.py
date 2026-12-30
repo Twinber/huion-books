@@ -125,9 +125,13 @@ def create_app(initial_settings: Settings | None = None, config_path: Path | Non
 
     @app.put("/api/settings")
     def update_settings(payload: SettingsUpdate) -> dict:
-        updated = apply_settings_update(get_settings(), payload)
+        prev = get_settings()
+        updated = apply_settings_update(prev, payload)
         save_settings(updated, state["config_path"])
         state["settings"] = updated
+        if prev.ink_thickness != updated.ink_thickness:
+            get_store().rerender_all_pages()
+            _maybe_auto_sync_drive()
         return updated.public_dict()
 
     # ─── Sync & Import ───────────────────────────────────────────────────────

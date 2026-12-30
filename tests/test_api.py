@@ -186,3 +186,36 @@ def test_huion_books_spa_route(tmp_path: Path):
         res = client.get(path)
         assert res.status_code == 200
         assert "Huion Books" in res.text
+
+
+def test_update_ink_thickness_rerenders_pages(tmp_path: Path):
+    client = _make_client(tmp_path)
+    sample = {
+        "page": 0,
+        "max_x": 1000.0,
+        "max_y": 1400.0,
+        "max_press": 8191.0,
+        "strokes": [
+            [
+                {"x": 10, "y": 20, "press": 4500, "pen_down": True},
+                {"x": 200, "y": 220, "press": 6500, "pen_down": True},
+            ]
+        ],
+    }
+    up = client.post(
+        "/api/sync/import",
+        files=[("files", ("p.json", json.dumps(sample), "application/json"))],
+    )
+    assert up.status_code == 200
+    page = up.json()["pages"][0]
+    svg_before = client.get(f"/api/pages/{page['id']}/svg").text
+    updated_before = page["updated_at"]
+
+    res = client.put("/api/settings", json={"ink_thickness": "thick"})
+    assert res.status_code == 200
+    assert res.json()["ink_thickness"] == "thick"
+
+    after = client.get(f"/api/pages/{page['id']}").json()
+    svg_after = client.get(f"/api/pages/{page['id']}/svg").text
+    assert svg_after != svg_before
+    assert after["updated_at"] >= updated_before

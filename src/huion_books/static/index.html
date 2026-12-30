@@ -161,9 +161,6 @@
             <input id="set-obsidian" type="text">
           </label>
           <div class="form-row">
-            <label>MAC de la HUION Note X10
-              <input id="set-mac" type="text" placeholder="AA:BB:CC:DD:EE:FF (opcional, autodetectable)">
-            </label>
             <label>Papel por defecto
               <select id="set-paper">
                 <option value="dotted">Punteado</option>
@@ -172,7 +169,17 @@
                 <option value="plain">Liso</option>
               </select>
             </label>
+            <label>Grosor de tinta
+              <select id="set-ink-thickness">
+                <option value="fine">Fino (bolígrafo)</option>
+                <option value="medium">Medio (gel)</option>
+                <option value="thick">Grueso (rotulador)</option>
+              </select>
+            </label>
           </div>
+          <label>MAC de la HUION Note X10
+            <input id="set-mac" type="text" placeholder="AA:BB:CC:DD:EE:FF (opcional, autodetectable)">
+          </label>
           <label>PIN de la tableta (opcional, 6 dígitos)
             <input id="set-pin" type="password" placeholder="Dejar vacío para conservar el actual">
           </label>
