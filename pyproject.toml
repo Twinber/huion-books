@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "huion-books"
-version = "0.1.4"
+version = "0.1.5"
 description = "Local-first web studio to sync Huion Note X10 pages over BLE, organize them into Obsidian books, transcribe with pluggable OCR, and back up to Google Drive via rclone."
 readme = "README.md"
 license = { text = "MIT" }

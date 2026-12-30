@@ -137,7 +137,7 @@ async def transcribe_image(png_path: Path, settings: Settings) -> tuple[str, str
         api_key = settings.effective_gemini_key()
         if not api_key:
             raise OcrError("Falta GEMINI_API_KEY en Ajustes o en el entorno.")
-        model = settings.gemini_model.strip() or "gemini-3.8-flash"
+        model = settings.gemini_model.strip() or "gemini-3.5-flash-lite"
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         payload = {
             "contents": [

@@ -40,15 +40,16 @@ def test_ocr_gemini_parses_response(tmp_path: Path, monkeypatch):
 
         async def post(self, url, headers=None, json=None):
             assert "generateContent" in url
+            assert "gemini-3.5-flash-lite" in url
             assert headers["x-goog-api-key"] == dummy_key
             return FakeResponse()
 
     monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
     text, label = asyncio.run(
-        transcribe_image(img, Settings(ocr_provider="gemini", gemini_api_key=dummy_key, gemini_model="gemini-3.8-flash"))
+        transcribe_image(img, Settings(ocr_provider="gemini", gemini_api_key=dummy_key))
     )
     assert text == "# Apunte\n- línea 1"
-    assert label == "gemini:gemini-3.8-flash"
+    assert label == "gemini:gemini-3.5-flash-lite"
 
 
 def test_list_gemini_models_filters_and_sorts(monkeypatch):

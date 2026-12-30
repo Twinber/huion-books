@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 — 2026-12-30
+
+- Cambiado modelo Gemini por defecto de `gemini-3.8-flash` a **`gemini-3.5-flash-lite`** (respuesta ~1,3 s/página en OCR manuscrito; `gemini-3.8-flash` y el resto de modelos detectados siguen seleccionables desde Ajustes).
+
 ## 0.1.4 — 2026-12-30
 
 - Actualizado modelo Gemini por defecto de `gemini-2.5-flash` (deprecado) a **`gemini-3.8-flash`**.

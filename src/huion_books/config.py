@@ -26,7 +26,7 @@ class Settings(BaseModel):
     default_paper: PaperStyle = "dotted"
     ocr_provider: OcrProvider = "none"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5vl:7b"
     rclone_remote: str = ""
