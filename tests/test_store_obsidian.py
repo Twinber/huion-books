@@ -130,3 +130,58 @@ def test_unfile_page_returns_to_inbox_and_renumbers(tmp_path: Path):
     remaining = store.list_book_pages(book["id"])
     assert [r["id"] for r in remaining] == [p2["id"]]
     assert remaining[0]["position"] == 1
+
+
+def test_continuation_updates_inbox_and_filed_obsidian_page(tmp_path: Path):
+    s = Settings(
+        obsidian_root=str(tmp_path / "obsidian" / "Cuadernos"),
+        data_dir=str(tmp_path / "data"),
+        ocr_provider="none",
+    )
+    store = BookStore(s)
+    st1 = [{"x": 100, "y": 100, "press": 4000, "pen_down": True}, {"x": 200, "y": 120, "press": 4200, "pen_down": True}]
+    st2 = [{"x": 100, "y": 200, "press": 4100, "pen_down": True}, {"x": 250, "y": 220, "press": 4300, "pen_down": True}]
+    st3 = [{"x": 100, "y": 300, "press": 5000, "pen_down": True}, {"x": 300, "y": 320, "press": 5100, "pen_down": True}]
+    st4 = [{"x": 100, "y": 400, "press": 5500, "pen_down": True}, {"x": 350, "y": 420, "press": 5600, "pen_down": True}]
+
+    def make_doc(strokes):
+        return {"page": 0, "max_x": 1000.0, "max_y": 1400.0, "max_press": 8191.0, "strokes": strokes}
+
+    # 1. Initial sync into Inbox (2 strokes)
+    p1, status1 = store.ingest_page_with_status(make_doc([st1, st2]), source="ble", device_page_index=0)
+    assert status1 == "created"
+    assert p1["strokes_count"] == 2
+
+    # 2. User kept writing on same page (2 + 1 strokes) -> updates in place in Inbox
+    p1_upd, status2 = store.ingest_page_with_status(make_doc([st1, st2, st3]), source="ble", device_page_index=0)
+    assert status2 == "updated"
+    assert p1_upd["id"] == p1["id"]
+    assert p1_upd["strokes_count"] == 3
+    assert len(store.list_inbox()) == 1
+
+    # 3. Re-importing older 2-stroke snapshot -> treated as duplicate, does not downgrade
+    _, status_old = store.ingest_page_with_status(make_doc([st1, st2]), source="ble", device_page_index=0)
+    assert status_old == "duplicate"
+    assert store.get_page(p1["id"])["strokes_count"] == 3
+
+    # 4. File into Obsidian book and continue writing (4 strokes) -> updates Obsidian note/assets in place
+    book = store.create_book("Notas")
+    filed = store.file_page_to_book(p1["id"], book["id"], title="Propósitos", tags=["personal"])
+    old_md = Path(filed["md_path"])
+    filed_upd, status4 = store.ingest_page_with_status(make_doc([st1, st2, st3, st4]), source="ble", device_page_index=0)
+    assert status4 == "updated"
+    assert filed_upd["id"] == p1["id"]
+    assert filed_upd["strokes_count"] == 4
+    assert filed_upd["title"] == "Propósitos"
+    assert filed_upd["tags"] == ["personal"]
+    assert len(store.list_book_pages(book["id"])) == 1
+    assert not old_md.exists()
+    assert Path(filed_upd["md_path"]).is_file()
+    assert "strokes: 4" in Path(filed_upd["md_path"]).read_text(encoding="utf-8")
+
+    # 5. Unrelated stroke sequence on same device_page_index creates a separate page
+    other_st = [{"x": 800, "y": 900, "press": 3000, "pen_down": True}, {"x": 850, "y": 950, "press": 3100, "pen_down": True}]
+    p2, status_other = store.ingest_page_with_status(make_doc([other_st]), source="ble", device_page_index=0)
+    assert status_other == "created"
+    assert p2["id"] != p1["id"]
+    assert len(store.list_inbox()) == 1

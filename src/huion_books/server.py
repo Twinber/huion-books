@@ -146,32 +146,39 @@ def create_app(initial_settings: Settings | None = None, config_path: Path | Non
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
         imported: list[dict] = []
+        updated: list[dict] = []
         skipped = 0
         for page in result.pages:
-            rec, created = store.ingest_page(
+            rec, status = store.ingest_page_with_status(
                 page.to_dict(),
                 source="ble",
                 device_page_index=page.index,
             )
-            if created:
+            if status == "created":
                 imported.append(rec)
+            elif status == "updated":
+                updated.append(rec)
             else:
                 skipped += 1
+        drive = _maybe_auto_sync_drive() if any(p["book_id"] is not None for p in updated) else None
         return {
             "ok": True,
             "mac": result.mac,
             "found_on_device": len(result.pages),
             "imported_count": len(imported),
+            "updated_count": len(updated),
             "skipped_duplicates": skipped,
             "incomplete_indices": result.incomplete_indices,
-            "pages": imported,
+            "pages": imported + updated,
             "pending_clear": store.pending_clearable_device_pages(),
+            "drive_sync": drive,
         }
 
     @app.post("/api/sync/import")
     async def import_json_files(files: list[UploadFile] = File(...)) -> dict:
         store = get_store()
         imported: list[dict] = []
+        updated: list[dict] = []
         skipped = 0
         for up in files:
             raw_bytes = await up.read()
@@ -182,12 +189,22 @@ def create_app(initial_settings: Settings | None = None, config_path: Path | Non
             if not isinstance(data, dict) or "strokes" not in data:
                 raise HTTPException(status_code=400, detail=f"Formato de trazos inválido en {up.filename}")
             idx = data.get("page") if isinstance(data.get("page"), int) else None
-            rec, created = store.ingest_page(data, source="import", device_page_index=idx)
-            if created:
+            rec, status = store.ingest_page_with_status(data, source="import", device_page_index=idx)
+            if status == "created":
                 imported.append(rec)
+            elif status == "updated":
+                updated.append(rec)
             else:
                 skipped += 1
-        return {"ok": True, "imported_count": len(imported), "skipped_duplicates": skipped, "pages": imported}
+        drive = _maybe_auto_sync_drive() if any(p["book_id"] is not None for p in updated) else None
+        return {
+            "ok": True,
+            "imported_count": len(imported),
+            "updated_count": len(updated),
+            "skipped_duplicates": skipped,
+            "pages": imported + updated,
+            "drive_sync": drive,
+        }
 
     @app.post("/api/sync/import-dir")
     def import_from_dir(payload: ImportDirRequest) -> dict:
@@ -196,18 +213,29 @@ def create_app(initial_settings: Settings | None = None, config_path: Path | Non
             raise HTTPException(status_code=404, detail=f"Carpeta no encontrada: {target}")
         store = get_store()
         imported: list[dict] = []
+        updated: list[dict] = []
         skipped = 0
         for jp in sorted(target.glob("*.json")):
             data = json.loads(jp.read_text(encoding="utf-8"))
             if not isinstance(data, dict) or "strokes" not in data:
                 continue
             idx = data.get("page") if isinstance(data.get("page"), int) else None
-            rec, created = store.ingest_page(data, source="import", device_page_index=idx)
-            if created:
+            rec, status = store.ingest_page_with_status(data, source="import", device_page_index=idx)
+            if status == "created":
                 imported.append(rec)
+            elif status == "updated":
+                updated.append(rec)
             else:
                 skipped += 1
-        return {"ok": True, "imported_count": len(imported), "skipped_duplicates": skipped, "pages": imported}
+        drive = _maybe_auto_sync_drive() if any(p["book_id"] is not None for p in updated) else None
+        return {
+            "ok": True,
+            "imported_count": len(imported),
+            "updated_count": len(updated),
+            "skipped_duplicates": skipped,
+            "pages": imported + updated,
+            "drive_sync": drive,
+        }
 
     @app.get("/api/sync/pending-clear")
     def pending_clear() -> dict:

@@ -496,7 +496,8 @@ $('#btn-sync-ble').onclick = async () => {
   btn.textContent = 'Sincronizando...';
   try {
     const res = await api('/api/sync/ble', { method: 'POST' });
-    toast(`BLE OK: ${res.imported_count} nueva(s), ${res.skipped_duplicates} duplicada(s)`, 'ok');
+    const upd = res.updated_count || 0;
+    toast(`BLE OK: ${res.imported_count} nueva(s), ${upd} actualizada(s), ${res.skipped_duplicates} sin cambios`, 'ok');
     await refreshAll();
     refreshTabletStatus();
   } catch (err) {
@@ -514,7 +515,8 @@ $('#file-import').onchange = async (e) => {
   for (const f of e.target.files) fd.append('files', f);
   try {
     const res = await api('/api/sync/import', { method: 'POST', body: fd });
-    toast(`Importadas ${res.imported_count} nueva(s), ${res.skipped_duplicates} duplicada(s)`, 'ok');
+    const upd = res.updated_count || 0;
+    toast(`Importadas: ${res.imported_count} nueva(s), ${upd} actualizada(s), ${res.skipped_duplicates} sin cambios`, 'ok');
     await refreshAll();
   } catch (err) {
     toast(err.message, 'error');

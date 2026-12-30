@@ -9,7 +9,7 @@ import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, Literal
 
 from huion_books.config import PaperStyle, Settings
 from huion_books.render import count_points, render_book_pdf, render_png, render_svg
@@ -256,14 +256,21 @@ class BookStore:
 
     # ─── Pages ───────────────────────────────────────────────────────────────
 
-    def ingest_page(
+    def ingest_page_with_status(
         self,
         page_data: dict,
         source: str = "ble",
         device_page_index: int | None = None,
         captured_at: str | None = None,
-    ) -> tuple[dict, bool]:
-        """Store a raw JSON stroke page into Inbox (deduplicated by content SHA-256)."""
+    ) -> tuple[dict, Literal["created", "updated", "duplicate"]]:
+        """Store or incrementally update a raw JSON stroke page.
+
+        Returns `(page_dict, status)` where `status` is:
+        - `"duplicate"`: exact SHA-256 match, or older strict stroke-prefix snapshot.
+        - `"updated"`: existing active page for the same `device_page_index` whose
+          strokes are an exact prefix of `page_data["strokes"]` (user kept writing).
+        - `"created"`: new page inserted into Inbox.
+        """
         sha = compute_content_sha256(page_data)
         with self._conn() as conn:
             existing = conn.execute(
@@ -290,7 +297,54 @@ class BookStore:
                         """,
                         (existing["id"],),
                     ).fetchone()
-                return self._row_to_page(existing, existing["book_name"], existing["book_slug"]), False
+                return self._row_to_page(existing, existing["book_name"], existing["book_slug"]), "duplicate"
+
+        new_strokes = page_data.get("strokes") or []
+        if new_strokes and device_page_index is not None:
+            with self._conn() as conn:
+                candidates = conn.execute(
+                    """
+                    SELECT id, book_id, json_path
+                    FROM pages
+                    WHERE device_page_index = ? AND cleared_from_device = 0
+                    ORDER BY updated_at DESC, id DESC
+                    """,
+                    (device_page_index,),
+                ).fetchall()
+            for cand in candidates:
+                jp = Path(cand["json_path"])
+                if not jp.is_file():
+                    continue
+                try:
+                    old_data = json.loads(jp.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                old_strokes = old_data.get("strokes") or []
+                if not old_strokes:
+                    continue
+                if len(new_strokes) > len(old_strokes) and new_strokes[: len(old_strokes)] == old_strokes:
+                    page_id = int(cand["id"])
+                    book_id = cand["book_id"]
+                    now = utc_now_iso()
+                    jp.write_text(json.dumps(page_data, ensure_ascii=False), encoding="utf-8")
+                    with self._conn() as conn:
+                        conn.execute(
+                            """
+                            UPDATE pages
+                            SET content_sha256 = ?, strokes_count = ?, points_count = ?, updated_at = ?
+                            WHERE id = ?
+                            """,
+                            (sha, len(new_strokes), count_points(page_data), now, page_id),
+                        )
+                    if book_id is None:
+                        self._rerender_page_assets(page_id, self.settings.default_paper)
+                    else:
+                        self._sync_page_to_obsidian(page_id)
+                        self._rebuild_book_artifacts(int(book_id))
+                        self._rebuild_obsidian_index()
+                    return self.get_page(page_id), "updated"  # type: ignore[return-value]
+                if len(old_strokes) > len(new_strokes) and old_strokes[: len(new_strokes)] == new_strokes:
+                    return self.get_page(int(cand["id"])), "duplicate"  # type: ignore[return-value]
 
         now = captured_at or utc_now_iso()
         day = now[:10]
@@ -308,7 +362,7 @@ class BookStore:
         )
         render_png(page_data, png_path, paper=self.settings.default_paper, ink=self.settings.ink_thickness)
 
-        strokes_count = len(page_data.get("strokes") or [])
+        strokes_count = len(new_strokes)
         points_count = count_points(page_data)
         default_title = f"Página {(device_page_index + 1)}" if device_page_index is not None else f"Página {sha[:6]}"
 
@@ -337,7 +391,23 @@ class BookStore:
                 ),
             )
             page_id = int(cur.lastrowid)
-        return self.get_page(page_id), True  # type: ignore[return-value]
+        return self.get_page(page_id), "created"  # type: ignore[return-value]
+
+    def ingest_page(
+        self,
+        page_data: dict,
+        source: str = "ble",
+        device_page_index: int | None = None,
+        captured_at: str | None = None,
+    ) -> tuple[dict, bool]:
+        """Store a raw JSON stroke page into Inbox (or update an exact-prefix continuation)."""
+        rec, status = self.ingest_page_with_status(
+            page_data,
+            source=source,
+            device_page_index=device_page_index,
+            captured_at=captured_at,
+        )
+        return rec, status == "created"
 
     def list_inbox(self) -> list[dict]:
         with self._conn() as conn:

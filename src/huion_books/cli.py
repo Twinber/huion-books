@@ -53,20 +53,24 @@ def cmd_import(args: argparse.Namespace) -> int:
         return 1
 
     created_count = 0
+    updated_count = 0
     skipped_count = 0
     for fp in files:
         data = json.loads(fp.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or "strokes" not in data:
             continue
         idx = data.get("page") if isinstance(data.get("page"), int) else None
-        rec, created = store.ingest_page(data, source="import", device_page_index=idx)
-        if created:
+        rec, status = store.ingest_page_with_status(data, source="import", device_page_index=idx)
+        if status == "created":
             created_count += 1
             print(f"+ {fp.name} -> Inbox #{rec['id']} ({rec['strokes_count']} trazos)")
+        elif status == "updated":
+            updated_count += 1
+            print(f"~ {fp.name} actualizada (ID #{rec['id']}, {rec['strokes_count']} trazos)")
         else:
             skipped_count += 1
             print(f"= {fp.name} ya existía (ID #{rec['id']})")
-    print(f"Importadas: {created_count} nuevas, {skipped_count} duplicadas omitidas.")
+    print(f"Importadas: {created_count} nuevas, {updated_count} actualizadas, {skipped_count} duplicadas omitidas.")
     return 0
 
 

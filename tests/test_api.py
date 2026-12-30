@@ -219,3 +219,23 @@ def test_update_ink_thickness_rerenders_pages(tmp_path: Path):
     svg_after = client.get(f"/api/pages/{page['id']}/svg").text
     assert svg_after != svg_before
     assert after["updated_at"] >= updated_before
+
+
+def test_import_continuation_reports_updated_count(tmp_path: Path):
+    client = _make_client(tmp_path)
+    st1 = [{"x": 10, "y": 20, "press": 4500, "pen_down": True}, {"x": 100, "y": 120, "press": 5000, "pen_down": True}]
+    st2 = [{"x": 10, "y": 200, "press": 4600, "pen_down": True}, {"x": 150, "y": 240, "press": 5200, "pen_down": True}]
+    doc1 = {"page": 0, "max_x": 1000.0, "max_y": 1400.0, "max_press": 8191.0, "strokes": [st1]}
+    doc2 = {"page": 0, "max_x": 1000.0, "max_y": 1400.0, "max_press": 8191.0, "strokes": [st1, st2]}
+
+    r1 = client.post("/api/sync/import", files=[("files", ("p.json", json.dumps(doc1), "application/json"))])
+    assert r1.status_code == 200
+    assert r1.json()["imported_count"] == 1
+    assert r1.json()["updated_count"] == 0
+
+    r2 = client.post("/api/sync/import", files=[("files", ("p.json", json.dumps(doc2), "application/json"))])
+    assert r2.status_code == 200
+    assert r2.json()["imported_count"] == 0
+    assert r2.json()["updated_count"] == 1
+    assert r2.json()["pages"][0]["strokes_count"] == 2
+    assert len(client.get("/api/inbox").json()["pages"]) == 1

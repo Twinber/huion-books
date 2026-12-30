@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9 — 2026-12-30
+
+- Actualización incremental de páginas: si sigues escribiendo en la misma página de la X10 después de sincronizarla, `ingest_page_with_status` detecta que los trazos previos son prefijo exacto de los nuevos y **actualiza la página existente en su sitio** (tanto en Bandeja de entrada como en cuadernos ya archivados en Obsidian, reconstruyendo SVG, PNG, nota y PDF sin perder título, etiquetas ni notas).
+- Los snapshots más antiguos que son subconjunto estricto de una página ya guardada se omiten como duplicados; si los trazos no coinciden por prefijo (p. ej. tras limpiar la tableta fuera de la app), se crea una página nueva sin sobrescribir la anterior.
+- API (`/api/sync/ble`, `/api/sync/import`, `/api/sync/import-dir`), CLI `import` y notificaciones de la UI informan ahora de `updated_count` (y disparan auto-sync a Drive si se actualiza una página archivada).
+
 ## 0.1.8 — 2026-12-30
 
 - Calibrado el grosor de tinta por defecto a estilo **bolígrafo fino** (`fine`: `0.65 → 2.0 px`, curva `norm ** 1.15`; trazo mediano ~1,59 px en lugar de 3,54 px sobre lienzo de 900 px).
