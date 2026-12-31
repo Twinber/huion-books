@@ -2,7 +2,7 @@
 
 Estudio web local para la **HUION Note X10** en Linux: sincronización BLE sin nube, render con **grosor por presión** (SVG, PNG con Pillow y PDF multipágina sin ImageMagick), **bandeja de entrada visual** para clasificar páginas en **cuadernos (*books*)**, exportación directa a **Obsidian**, transcripción **OCR pluggable** (Gemini API / Ollama) y copia de seguridad a **Google Drive vía `rclone`**.
 
-Versión actual: **`0.1.9`**.
+Versión actual: **`0.2.0`**.
 
 ## Requisitos
 
@@ -43,9 +43,34 @@ Para abrir **Huion Books** desde el menú de aplicaciones y fijarlo en el Dock s
   huion-books uninstall-desktop
   ```
 
+## Servidor MCP para agentes de IA
+
+`huion-books mcp` expone un servidor **MCP multimodal** (`stdio` por defecto, o `--transport streamable-http --port 8766`) para que Antigravity, Claude Code, OpenCode, Cursor o cualquier otro agente pueda consultar tus cuadernos, leer texto **y ver la imagen PNG real** de tus esquemas/garabatos manuscritos:
+
+- `list_books` — lista cuadernos, contador de páginas y total en Bandeja.
+- `list_pages(book?, inbox_only?, limit?)` — lista páginas recientes, de la Bandeja o de un cuaderno (por ID, nombre o slug).
+- `search_pages(query, book?, limit?)` — busca texto en título, OCR, notas, etiquetas y cuaderno.
+- `get_page(page_id?, latest?, book?, include_image=true, max_image_px=1400)` — devuelve metadatos, OCR, notas y el **PNG real** como `ImageContent`.
+- `transcribe_page(page_id, force?)` — ejecuta el OCR configurado sobre la página y guarda el resultado en Obsidian.
+- `update_page_notes(page_id, notes?, append_notes?, title?, tags?)` — actualiza o añade notas desarrolladas (p. ej. especificaciones a partir de un diagrama) sin borrar nada destructivamente.
+
+Configuración típica para clientes MCP (`stdio`):
+
+```json
+{
+  "mcpServers": {
+    "huion-books": {
+      "command": "huion-books",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
 ## CLI
 
 ```bash
+huion-books mcp [--transport stdio|streamable-http] [--host 127.0.0.1] [--port 8766]
 huion-books launch [--on-demand] [--browser] [--host 127.0.0.1] [--port 8765]
 huion-books install-desktop [--on-demand] [--host 127.0.0.1] [--port 8765] [--no-start]
 huion-books uninstall-desktop

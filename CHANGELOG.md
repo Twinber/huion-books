@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 — 2026-12-31
+
+- Nuevo **servidor MCP multimodal** (`huion-books mcp`, soportando `stdio` y `streamable-http`) en `src/huion_books/mcp_server.py` con 6 herramientas no destructivas: `list_books`, `list_pages`, `search_pages`, `get_page` (incluyendo imagen PNG como `ImageContent` para esquemas y garabatos), `transcribe_page` y `update_page_notes`.
+- Nuevos helpers en `BookStore`: `resolve_book`, `list_recent_pages` y `search_pages` (búsqueda segura con escape `LIKE`).
+- Añadida dependencia `mcp>=2.0` (`MCPServer`) y documentación de integración MCP en `README.md`.
+
 ## 0.1.9 — 2026-12-30
 
 - Actualización incremental de páginas: si sigues escribiendo en la misma página de la X10 después de sincronizarla, `ingest_page_with_status` detecta que los trazos previos son prefijo exacto de los nuevos y **actualiza la página existente en su sitio** (tanto en Bandeja de entrada como en cuadernos ya archivados en Obsidian, reconstruyendo SVG, PNG, nota y PDF sin perder título, etiquetas ni notas).

@@ -176,6 +176,32 @@ class BookStore:
             ).fetchone()
         return self._row_to_book(row, page_count=row["page_count"]) if row else None
 
+    def resolve_book(self, book_ref: int | str) -> dict | None:
+        """Look up a book by numeric ID, slug, or name (case-insensitive)."""
+        if isinstance(book_ref, int):
+            return self.get_book(book_ref)
+        ref = book_ref.strip()
+        if not ref:
+            return None
+        if ref.isdigit():
+            by_id = self.get_book(int(ref))
+            if by_id:
+                return by_id
+        with self._conn() as conn:
+            row = conn.execute(
+                """
+                SELECT b.*, COUNT(p.id) AS page_count
+                FROM books b
+                LEFT JOIN pages p ON p.book_id = b.id
+                WHERE LOWER(b.slug) = LOWER(?) OR LOWER(b.name) = LOWER(?)
+                GROUP BY b.id
+                ORDER BY b.id DESC
+                LIMIT 1
+                """,
+                (ref, ref),
+            ).fetchone()
+        return self._row_to_book(row, page_count=row["page_count"]) if row else None
+
     def create_book(
         self,
         name: str,
@@ -431,6 +457,98 @@ class BookStore:
                 ORDER BY COALESCE(p.position, 999999) ASC, p.captured_at ASC, p.id ASC
                 """,
                 (book_id,),
+            ).fetchall()
+        return [self._row_to_page(r, r["book_name"], r["book_slug"]) for r in rows]
+
+    def list_recent_pages(
+        self,
+        *,
+        book_id: int | None = None,
+        inbox_only: bool = False,
+        newest_first: bool = False,
+        limit: int = 20,
+    ) -> list[dict]:
+        safe_limit = max(1, min(100, int(limit)))
+        with self._conn() as conn:
+            if inbox_only:
+                rows = conn.execute(
+                    """
+                    SELECT p.*, b.name AS book_name, b.slug AS book_slug
+                    FROM pages p
+                    LEFT JOIN books b ON b.id = p.book_id
+                    WHERE p.book_id IS NULL
+                    ORDER BY p.updated_at DESC, p.id DESC
+                    LIMIT ?
+                    """,
+                    (safe_limit,),
+                ).fetchall()
+            elif book_id is not None:
+                order = (
+                    "p.updated_at DESC, p.id DESC"
+                    if newest_first
+                    else "COALESCE(p.position, 999999) ASC, p.captured_at ASC, p.id ASC"
+                )
+                rows = conn.execute(
+                    f"""
+                    SELECT p.*, b.name AS book_name, b.slug AS book_slug
+                    FROM pages p
+                    JOIN books b ON b.id = p.book_id
+                    WHERE p.book_id = ?
+                    ORDER BY {order}
+                    LIMIT ?
+                    """,
+                    (book_id, safe_limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT p.*, b.name AS book_name, b.slug AS book_slug
+                    FROM pages p
+                    LEFT JOIN books b ON b.id = p.book_id
+                    ORDER BY p.updated_at DESC, p.id DESC
+                    LIMIT ?
+                    """,
+                    (safe_limit,),
+                ).fetchall()
+        return [self._row_to_page(r, r["book_name"], r["book_slug"]) for r in rows]
+
+    def search_pages(
+        self,
+        query: str,
+        *,
+        book_id: int | None = None,
+        limit: int = 10,
+    ) -> list[dict]:
+        q = query.strip()
+        if not q:
+            return []
+        safe_limit = max(1, min(100, int(limit)))
+        escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        params: list[object] = [pattern, pattern, pattern, pattern, pattern]
+        book_filter = ""
+        if book_id is not None:
+            book_filter = "AND p.book_id = ?"
+            params.append(book_id)
+        params.append(safe_limit)
+        with self._conn() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT p.*, b.name AS book_name, b.slug AS book_slug
+                FROM pages p
+                LEFT JOIN books b ON b.id = p.book_id
+                WHERE (
+                    LOWER(p.title) LIKE LOWER(?) ESCAPE '\\'
+                    OR LOWER(p.ocr_text) LIKE LOWER(?) ESCAPE '\\'
+                    OR LOWER(p.notes) LIKE LOWER(?) ESCAPE '\\'
+                    OR LOWER(p.tags_json) LIKE LOWER(?) ESCAPE '\\'
+                    OR LOWER(COALESCE(b.name, '')) LIKE LOWER(?) ESCAPE '\\'
+                )
+                {book_filter}
+                ORDER BY p.updated_at DESC, p.id DESC
+                LIMIT ?
+                """,
+                params,
             ).fetchall()
         return [self._row_to_page(r, r["book_name"], r["book_slug"]) for r in rows]
 

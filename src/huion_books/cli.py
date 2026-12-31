@@ -114,6 +114,12 @@ def cmd_uninstall_desktop(_args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mcp(args: argparse.Namespace) -> int:
+    from huion_books.mcp_server import run_mcp
+
+    return run_mcp(transport=args.transport, host=args.host, port=args.port)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="huion-books", description="Gestor local de cuadernos para HUION Note X10")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -148,6 +154,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     und = sub.add_parser("uninstall-desktop", help="elimina lanzador, icono y servicio systemd --user")
     und.set_defaults(func=cmd_uninstall_desktop)
+
+    mp = sub.add_parser("mcp", help="ejecuta el servidor MCP multimodal para agentes de IA")
+    mp.add_argument("--transport", choices=("stdio", "streamable-http"), default="stdio")
+    mp.add_argument("--host", default=DEFAULT_HOST)
+    mp.add_argument("--port", type=int, default=8766)
+    mp.set_defaults(func=cmd_mcp)
     return p
 
 
